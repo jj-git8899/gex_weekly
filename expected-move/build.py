@@ -120,19 +120,22 @@ def damping(r):
     return f
 
 
-def directions(ser, gexstr, pin, spot):
-    """Only one direction call survived testing, so only that one is made.
+AH_SIGNAL = 0.0025
 
-    With positioning strength 4 or 5 the next session reversed the last move
-    21 times in 28 (18 Sep to 13 Nov 2026; 21 in 36 by 24 Dec). Nothing else beat a coin flip: the
-    old rules scored 38 of 93, moving toward the pin 46 of 102, the bias label
-    47 of 102. So the first projected day gets a call only at strength 4+, and
-    every other day is left neutral.
+
+def directions(ah_gap):
+    """First-day colour from SPY's price after the index close; other days neutral.
+
+    SPX stops at 4 pm while SPY keeps trading, so when SPY implies an SPX more than
+    0.25% from its close, part of the next session's move is already visible. From
+    20 Oct to 23 Dec 2026 the next close went that way on 6 of 7 such days, for all
+    three indices. Everything else tested on data up to 12 Nov failed on the days
+    after it (16 rules, a logistic model and boosted trees; best guesses 35-62%).
+    The strength-4+ reversal used before was 12 of 20, then 5 of 14, so it is gone.
     """
     base = ["flat"] * 5
-    sp = [r["spot"] for _, r in ser]
-    if gexstr >= 4 and len(sp) >= 2 and sp[-1] != sp[-2]:
-        base[0] = "down" if sp[-1] > sp[-2] else "up"
+    if ah_gap is not None and abs(ah_gap) > AH_SIGNAL:
+        base[0] = "up" if ah_gap > 0 else "down"
     return base
 
 
@@ -499,7 +502,7 @@ def fmt(v, dp):
 
 
 def one(tag, ser, lv, spot, dp, dampf, sig, vw, vexflip, nobid, wk_start, cap_date,
-        blend=None, extra="", pull=None, vol=None, centre=None):
+        blend=None, extra="", pull=None, vol=None, centre=None, ah_gap=None):
     """Assemble one chart's data object, rail and note."""
     if pull is None:
         pull = pin_pull(ser[-1][1])
@@ -520,7 +523,7 @@ def one(tag, ser, lv, spot, dp, dampf, sig, vw, vexflip, nobid, wk_start, cap_da
         actuals.append(dict(d=DAYNAMES[i], actual=1, close=round(cur, dp),
                             pct=(cur / prev - 1) * 100))
     gexstr = ser[-1][1]["gexstr"]
-    dirs = directions(ser, gexstr, lv["pin"], spot)
+    dirs = directions(ah_gap)
     if vol is None:
         vol = vol_pct(ser)
     days, meta = project(lv, spot, sig, vw, dirs, dp, dampf, nobid, n_done, pull=pull, vol=vol,
@@ -591,12 +594,12 @@ def one(tag, ser, lv, spot, dp, dampf, sig, vw, vexflip, nobid, wk_start, cap_da
             ("%s closes at 1 pm ET and counts as half a session." % ", ".join(meta["half_days"]))
             if meta["half_days"] else "ranges skip the closed day."))
     if live and live[0]["dir"] != "flat":
-        bits.append("Positioning strength is %d, where the next session has reversed the last "
-                    "move 21 times in 36 but only 5 of the 14 since mid-November, so the %s mark on "
-                    "the first day is weak."
-                    % (gexstr, live[0]["dir"]))
+        bits.append("The first day is marked %s because SPY's price after the index close already points "
+                    "%+.2f%% from it; the next close went the same way on 6 of 7 such days."
+                    % (live[0]["dir"], ah_gap * 100))
     else:
-        bits.append("No direction is marked: at this positioning strength no rule beat a coin flip.")
+        bits.append("No day is marked green or red: SPY has barely moved since the index close (%+.2f%%), "
+                    "and no other rule tested beat a coin flip." % ((ah_gap or 0) * 100))
     if spot < lv["flip"]:
         bits.append("Spot sits %s under the bias boundary." % fmt(lv["flip"] - spot, dp))
     if vexflip:
@@ -622,13 +625,13 @@ def main():
     # after hours; SPX stops at the 4 pm close. Use the basis from earlier
     # captures, and when SPY's latest price implies an SPX more than 0.25% away
     # from the close, centre the SPX ranges there. Tested 18 Sep - 20 Nov 2026:
-    # in all 4 such cases the next SPX close moved toward the SPY-implied level.
+    # see directions() for the record.
     exdiv = lambda day: sum(v for x, v in SPY_DIV.items() if day < x <= cap_date.isoformat())
     k = st.median([a[1]["spot"] / (b[1]["spot"] - exdiv(b[0])) for a, b in zip(spx[-6:-1], spy[-6:-1])
                    if a[0] == b[0]] or [S["spot"] / Y["spot"]])
     implied = Y["spot"] * k
     gapS = implied / S["spot"] - 1
-    centreS = implied if abs(gapS) > 0.0025 else None
+    centreS = implied if abs(gapS) > AH_SIGNAL else None
     wS = S["gexstr"] / (S["gexstr"] + Y["gexstr"])
     wY = 1 - wS
     bl = lambda fld: wS * S[fld] + wY * (Y[fld] * k)
@@ -641,7 +644,7 @@ def main():
                          wS * sigma(spx) + wY * (sigma(spy) * k), wS * vS + wY * vY,
                          fS or fY, S["buydip"] is None and Y["buydip"] is None,
                          wk_start, cap_date, blend=(wS, wY, k),
-                         pull=pin_pull(S) and pin_pull(Y),
+                         pull=pin_pull(S) and pin_pull(Y), ah_gap=gapS,
                          vol=wS * vol_pct(spx) + wY * vol_pct(spy), centre=centreS,
                          extra=("SPY's latest price (%.2f, after the close) implies SPX %s, %+.2f%% from "
                                 "the index close, so the ranges are centred there; the percentages "
@@ -650,14 +653,14 @@ def main():
     lvY = dict(pin=Y["pin"], callwall=Y["callwall"], putwall=Y["putwall"],
                brk=Y["brk"], flip=Y["flip"])
     dY, rY, nY, mY = one("SPY", spy, lvY, Y["spot"], 2, damping(Y), sigma(spy), vY, fY,
-                         Y["buydip"] is None, wk_start, cap_date,
+                         Y["buydip"] is None, wk_start, cap_date, ah_gap=gapS,
                          extra="The same book that supplies part of the blend above, shown on its "
                                "own scale; net contracts %sK." % round(Y["netK"], 1))
     lvQ = dict(pin=Q["pin"], callwall=Q["callwall"], putwall=Q["putwall"],
                brk=Q["brk"], flip=Q["flip"])
     vQ, fQ = vex_weight(qqq)
     dQ, rQ, nQ, mQ = one("QQQ", qqq, lvQ, Q["spot"], 2, damping(Q), sigma(qqq), vQ, fQ,
-                         Q["buydip"] is None, wk_start, cap_date)
+                         Q["buydip"] is None, wk_start, cap_date, ah_gap=gapS)
 
     mid = wk_start.weekday() > 0
     monday = wk_start - dt.timedelta(days=wk_start.weekday())
@@ -704,7 +707,8 @@ median ratio of the previous five captures, adjusted for SPY&#8217;s dividend. S
 alone in dollars and start from the latest quote, which can be after hours.<br>
 <b>Reading the chart.</b> The whisker is the range each day&#8217;s close is expected to land in, not
 the day&#8217;s high and low. The filled box is the middle of that range. On the main charts a box is
-green or red only where the one tested direction rule applies. The (v2) charts use the older colour
+green or red only on the first day, and only when SPY&#8217;s after-hours price has moved more than
+0.25%% from the index close. The (v2) charts use the older colour
 rules on every day; those called the next session 38 times in 93, so treat them as a lean only.<br>
 <b>Levels.</b> Day 1 levels come from the next expiry and matter for that day. Week levels, where
 shown, come from the week&#8217;s last expiry. None of them limit the ranges: price closed below the
