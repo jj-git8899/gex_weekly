@@ -208,6 +208,28 @@ def pin_pull(row):
     return row["bias"] != "short" and row["gexstr"] >= 3
 
 
+def weekly_levels(cap_date, tag, spot):
+    """Ceiling and floor from the week's last expiry, by the same rule as day one.
+
+    Read from expected-move/weekly/<capture date>.json, [strike, net K] rows per
+    ticker. Returns None when that ticker was not captured; never estimated.
+    """
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "weekly", "%s.json" % cap_date)
+    if not os.path.exists(path):
+        return None
+    j = json.load(open(path))
+    up = [x for x in j.get(tag, []) if x[0] >= spot]
+    dn = [x for x in j.get(tag, []) if x[0] <= spot]
+    if not up or not dn:
+        return None
+    c, fl = max(up, key=lambda x: x[1]), max(dn, key=lambda x: x[1])
+    nxt = [x for x in dn if x[0] < fl[0]]
+    neg = [x[0] for x in dn if x[1] < 0]
+    return dict(exp=j["exp"], ceil=c[0], ceilK=c[1], floor=fl[0], floorK=fl[1],
+                next=max(nxt, key=lambda x: x[1]) if nxt else None,
+                neg=max(neg) if neg else None, flip=j.get("app_flip", {}).get(tag))
+
+
 def project(lv, spot, sig, vw, dirs, dp, dampf, nobid, n_done, opex_friday=True, pull=True,
             vol=None, monday=None, centre=None):
     """Ranges centred on the last close, widening with the square root of time.
@@ -271,8 +293,8 @@ def svg(d):
     f = lambda v: ("%%.%df" % dp) % v if dp else str(round(v))
     proj = [x for x in d["days"] if not x.get("actual") and not x.get("holiday")]
     acts = [x["close"] for x in d["days"] if x.get("actual")]
-    lo0 = min([x["lo"] for x in proj] + acts + [d["putwall"], d["brk"]])
-    hi0 = max([x["hi"] for x in proj] + acts + [d["callwall"]])
+    lo0 = min([x["lo"] for x in proj] + acts + [d["putwall"], d["brk"]] + ([d["wk"]["floor"]] if d["wk"] else []))
+    hi0 = max([x["hi"] for x in proj] + acts + [d["callwall"]] + ([d["wk"]["ceil"]] if d["wk"] else []))
     sp = hi0 - lo0
     rl, rh = lo0 - sp * .20, hi0 + sp * .20
     step = next((s for s in STEPS if (rh - rl) / s <= 7), 100)
@@ -370,6 +392,15 @@ def svg(d):
              (d["putwall"], "FLOOR", G, 0), (d["brk"], "BREAKDOWN", M, 2)]
     if sep_pin:
         marks.insert(1, (d["pin"], "PIN", A, 0))
+    if d["wk"]:
+        marks = [(m[0], "DAY 1 " + m[1].split(" /")[0] if m[1].startswith(("CEIL", "FLOOR")) else m[1])
+                 + tuple(m[2:]) for m in marks]
+        for lvl, base, col in ((d["wk"]["ceil"], "CEILING", RD), (d["wk"]["floor"], "FLOOR", G)):
+            same = [i for i, m in enumerate(marks) if m[1] == "DAY 1 " + base and abs(m[0] - lvl) < 1e-9]
+            if same:
+                marks[same[0]] = (lvl, base) + tuple(marks[same[0]][2:])
+            else:
+                marks.append((lvl, "WEEK " + base, col, 0))
     marks.sort(key=lambda m: -m[0])
     ys = [Y(m[0]) for m in marks]
     for i in range(1, len(ys)):
@@ -496,7 +527,8 @@ def one(tag, ser, lv, spot, dp, dampf, sig, vw, vexflip, nobid, wk_start, cap_da
                          centre=centre,
                          monday=monday)
     cont = meta["cont"]
-    d = dict(ticker=tag, dp=dp, spot=round(spot, dp), pin=round(lv["pin"], dp),
+    wk = weekly_levels(cap_date.isoformat(), tag, spot)
+    d = dict(wk=wk, ticker=tag, dp=dp, spot=round(spot, dp), pin=round(lv["pin"], dp),
              callwall=round(lv["callwall"], dp), putwall=round(lv["putwall"], dp),
              brk=round(lv["brk"], dp), ceilLabel="CALL WALL / PIN",
              floorLabel="PUT WALL / FLOOR", days=actuals + days,
@@ -506,11 +538,15 @@ def one(tag, ser, lv, spot, dp, dampf, sig, vw, vexflip, nobid, wk_start, cap_da
              pinFalling=len(ser) >= 2 and [r["pin"] for _, r in ser][-4:][-1] < [r["pin"] for _, r in ser][-4:][0])
     scores = [r["score"] for _, r in ser][-5:]
     tight = lambda a, b: "bad" if abs(a - b) <= 0.0015 * spot else ""
-    r = rail([("CEILING / PIN", fmt(lv["callwall"], dp), ""),
-              ("FLOOR", fmt(lv["putwall"], dp), tight(spot, lv["putwall"])),
+    if d["headline"].startswith("The pin is too thin"):
+        d["headline"] = "%s's pin is too thin to hold." % wk_start.strftime("%A")
+    r = rail(([("WEEK CEILING", fmt(wk["ceil"], dp), ""), ("WEEK FLOOR", fmt(wk["floor"], dp), "")]
+              if wk else []) +
+             [("DAY 1 CEILING", fmt(lv["callwall"], dp), ""),
+              ("DAY 1 FLOOR", fmt(lv["putwall"], dp), tight(spot, lv["putwall"])),
               ("BREAKDOWN", fmt(lv["brk"], dp), tight(spot, lv["brk"])),
               ("BIAS", fmt(lv["flip"], dp), "warn" if spot < lv["flip"] else ""),
-              ("TYPICAL DAY", "&#177;%.2f%% (%s)" % (meta["vol_pct"], fmt(meta["one_day"], dp)), ""),
+              ("DAILY RANGE UNIT", "&#177;%.2f%% (%s)" % (meta["vol_pct"], fmt(meta["one_day"], dp)), ""),
               ("SETUP SCORE", "%d &#8594; %d" % (scores[0], scores[-1]),
                "bad" if scores[-1] < scores[0] - 20 else "")])
     bits = []
@@ -519,11 +555,28 @@ def one(tag, ser, lv, spot, dp, dampf, sig, vw, vexflip, nobid, wk_start, cap_da
                     "the %.4f basis (median of the previous five captures)." % (blend[0] * 100, blend[1] * 100, blend[2]))
     else:
         bits.append("Standalone, no blend.")
-    bits.append("Ranges are centred on the close and sized from recent movement: a typical "
-                "session is %.2f%% (%s), widening with each day further out."
+    if wk:
+        bits.append("The week: the %s expiry has its biggest level above at %s (+%.0fK), %.1f%% away, which "
+                    "is both the main pull and the likely cap. The weekly floor is %s (+%.0fK)%s%s."
+                    % (wk["exp"], fmt(wk["ceil"], dp), wk["ceilK"], (wk["ceil"] / spot - 1) * 100,
+                       fmt(wk["floor"], dp), wk["floorK"],
+                       ", then %s (+%.0fK)" % (fmt(wk["next"][0], dp), wk["next"][1]) if wk["next"] else "",
+                       "; from %s down positioning turns negative, so falls could speed up"
+                       % fmt(wk["neg"], dp) if wk["neg"] else ""))
+        bits.append("That is a mild upward lean, not a forecast: price moved toward the biggest nearby "
+                    "level 46 times in 102 in testing." if wk["ceilK"] > wk["floorK"] else
+                    "The heavier level is below price, so there is no upward lean.")
+        if wk["flip"] and abs(wk["flip"] - lv["flip"]) > 0.005 * spot:
+            bits.append("The app shows the bias boundary at %s; the data feed gave %s. The two do not "
+                        "agree, so do not lean on it." % (fmt(wk["flip"], dp), fmt(lv["flip"], dp)))
+    else:
+        bits.append("The ceiling and floor here are for %s's expiry only; weekly levels were not "
+                    "captured for %s." % (wk_start.strftime("%A"), tag))
+    bits.append("Ranges cover each day's close, centred on the latest price and sized from recent "
+                "movement: the average daily move plus 25%% is %.2f%% (%s), widening further out."
                 % (meta["vol_pct"], fmt(meta["one_day"], dp)))
     if meta["floor_inside"] and meta["ceil_inside"]:
-        bits.append("Both the floor and the ceiling sit inside the first day's range, so neither "
+        bits.append("The day-one floor and ceiling both sit inside the first day's range, so neither "
                     "is far enough away to rely on.")
     elif meta["floor_inside"]:
         bits.append("The floor sits inside the first day's range. In testing, price closed below "
@@ -539,7 +592,8 @@ def one(tag, ser, lv, spot, dp, dampf, sig, vw, vexflip, nobid, wk_start, cap_da
             if meta["half_days"] else "ranges skip the closed day."))
     if live and live[0]["dir"] != "flat":
         bits.append("Positioning strength is %d, where the next session has reversed the last "
-                    "move 21 times in 36, so the first day is marked %s."
+                    "move 21 times in 36 but only 5 of the 14 since mid-November, so the %s mark on "
+                    "the first day is weak."
                     % (gexstr, live[0]["dir"]))
     else:
         bits.append("No direction is marked: at this positioning strength no rule beat a coin flip.")
@@ -645,19 +699,19 @@ def main():
 <p class="stamp">%s</p>
 %s
 <footer>
-<b>SPX and SPY.</b> The first chart blends both books at the live basis and prints in index points;
-the second is SPY alone in dollars. One underlying, two order books &#8212; read the blend for the
-level and SPY for the cash instrument. QQQ is standalone.<br>
-<b>Reading the chart.</b> The whisker is the range each day&#8217;s close is expected to land in;
-percentages are against the capture&#8217;s close. The filled box is the middle of that range. A box is
-green or red only where a tested direction rule applies; otherwise it is grey. Ceiling, floor and
-breakdown lines are shown for reference and do not limit the range. Days already closed show the
-actual close against a lighter column.<br>
-<b>Where the ranges come from.</b> The typical one-session move (the larger of the 4-session and
-10-session average, as a percentage) times 1.28, growing with the square root of the number of
-sessions ahead. Tested on every capture from 18 Sep to 13 Nov 2026, 1 to 5 sessions ahead: the close
-landed inside about 3 times in 4 (207 of 273). The earlier wall-based ranges managed 95 of the same 273.<br>
-<b>Built</b> %s from dealer-edge-%s.json. Rebuilt automatically whenever a new capture lands.
+<b>SPX, SPY and QQQ.</b> SPX blends the SPX and SPY books in index points, converting SPY at the
+median ratio of the previous five captures, adjusted for SPY&#8217;s dividend. SPY and QQQ stand
+alone in dollars and start from the latest quote, which can be after hours.<br>
+<b>Reading the chart.</b> The whisker is the range each day&#8217;s close is expected to land in, not
+the day&#8217;s high and low. The filled box is the middle of that range. On the main charts a box is
+green or red only where the one tested direction rule applies. The (v2) charts use the older colour
+rules on every day; those called the next session 38 times in 93, so treat them as a lean only.<br>
+<b>Levels.</b> Day 1 levels come from the next expiry and matter for that day. Week levels, where
+shown, come from the week&#8217;s last expiry. None of them limit the ranges: price closed below the
+day-one floor the next session 62 times in 186.<br>
+<b>Accuracy.</b> The close landed inside the range 229 times in 295 (78%%) from 16 Nov to 21 Dec 2026,
+after the method was fixed. In the original test it was 207 in 273.<br>
+<b>Built</b> %s from dealer-edge-%s.json.
 </footer></div></body></html>""" % (monday.strftime("%-d %b"), CSS, stamp, "\n".join(secs),
                                     dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%MZ"),
                                     cap_date.isoformat()))
