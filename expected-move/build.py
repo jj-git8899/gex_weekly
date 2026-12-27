@@ -60,6 +60,10 @@ HOLIDAYS = {"2026-11-26", "2026-12-25", "2027-01-01", "2027-01-18", "2027-02-15"
             "2027-03-26", "2027-05-31", "2027-06-18", "2027-07-05", "2027-09-06",
             "2027-11-25", "2027-12-24"}
 HALF_DAYS = {"2026-11-27", "2026-12-24", "2027-11-26"}
+# SPY goes ex-dividend on the third Friday of Mar/Jun/Sep/Dec and drops by about
+# the payout; SPX does not. Without this the SPX/SPY ratio jumps ~0.26% and reads
+# as a market signal (it did on 18, 21 and 22 Dec 2026). Amounts approximate.
+SPY_DIV = {"2026-09-18": 1.89, "2026-12-18": 1.90, "2027-03-19": 1.90}
 Z_RANGE = 1.28      # whisker: about 3 closes in 4 landed inside when tested
 Z_BODY = 0.50       # filled box: the middle of that range
 
@@ -78,7 +82,8 @@ def vol_pct(ser):
     for (d0, r0), (d1, r1) in zip(ser[:-1], ser[1:]):
         a, b = dt.date.fromisoformat(d0), dt.date.fromisoformat(d1)
         gap = max(1, sum(1 for i in range(1, (b - a).days + 1)
-                         if (a + dt.timedelta(days=i)).weekday() < 5))
+                         if (a + dt.timedelta(days=i)).weekday() < 5
+                         and (a + dt.timedelta(days=i)).isoformat() not in HOLIDAYS))
         moves.append(abs(r1["spot"] / r0["spot"] - 1) * 100 / gap ** 0.5)
     if not moves:
         return 0.0
@@ -119,7 +124,7 @@ def directions(ser, gexstr, pin, spot):
     """Only one direction call survived testing, so only that one is made.
 
     With positioning strength 4 or 5 the next session reversed the last move
-    21 times in 28 (18 Sep to 13 Nov 2026; 21 in 33 by 21 Dec). Nothing else beat a coin flip: the
+    21 times in 28 (18 Sep to 13 Nov 2026; 21 in 36 by 24 Dec). Nothing else beat a coin flip: the
     old rules scored 38 of 93, moving toward the pin 46 of 102, the bias label
     47 of 102. So the first projected day gets a call only at strength 4+, and
     every other day is left neutral.
@@ -295,8 +300,9 @@ def svg(d):
         if p.get("holiday"):
             dm.append('<rect x="%.1f" y="52" width="%.1f" height="%.1f" fill="#ffffff" opacity=".022"/>'
                       '<text x="%.1f" y="%d" text-anchor="middle" fill="#5d5d66" font-size="15" '
-                      'letter-spacing="1">CLOSED</text>'
-                      % (CL + cw * i, cw, DAYY - 30, x, DAYY + 22))
+                      'letter-spacing="1">%s</text>'
+                      % (CL + cw * i, cw, DAYY - 30, x, DAYY + 22,
+                         "NO DATA" if p.get("nodata") else "CLOSED"))
             dm.append('<text x="%.1f" y="%d" text-anchor="middle" fill="#5d5d66" font-size="24" '
                       'font-weight="700" letter-spacing="2">%s</text>' % (x, DAYY, p["d"]))
             continue
@@ -474,14 +480,14 @@ def one(tag, ser, lv, spot, dp, dampf, sig, vw, vexflip, nobid, wk_start, cap_da
     actuals = []
     for i in range(n_done):
         key = (monday + dt.timedelta(days=i)).isoformat()
-        if key not in by_date:                     # holiday or missing capture
+        if key not in by_date:                     # keep the column so later days stay on their dates
+            actuals.append(dict(d=DAYNAMES[i], holiday=1, nodata=0 if key in HOLIDAYS else 1))
             continue
         j = dates.index(key)
         prev = ser[j - 1][1]["spot"] if j else by_date[key]["spot"]
         cur = by_date[key]["spot"]
         actuals.append(dict(d=DAYNAMES[i], actual=1, close=round(cur, dp),
                             pct=(cur / prev - 1) * 100))
-    n_done = len(actuals)
     gexstr = ser[-1][1]["gexstr"]
     dirs = directions(ser, gexstr, lv["pin"], spot)
     if vol is None:
@@ -533,7 +539,7 @@ def one(tag, ser, lv, spot, dp, dampf, sig, vw, vexflip, nobid, wk_start, cap_da
             if meta["half_days"] else "ranges skip the closed day."))
     if live and live[0]["dir"] != "flat":
         bits.append("Positioning strength is %d, where the next session has reversed the last "
-                    "move 21 times in 33, so the first day is marked %s."
+                    "move 21 times in 36, so the first day is marked %s."
                     % (gexstr, live[0]["dir"]))
     else:
         bits.append("No direction is marked: at this positioning strength no rule beat a coin flip.")
@@ -563,7 +569,8 @@ def main():
     # captures, and when SPY's latest price implies an SPX more than 0.25% away
     # from the close, centre the SPX ranges there. Tested 18 Sep - 20 Nov 2026:
     # in all 4 such cases the next SPX close moved toward the SPY-implied level.
-    k = st.median([a[1]["spot"] / b[1]["spot"] for a, b in zip(spx[-6:-1], spy[-6:-1])
+    exdiv = lambda day: sum(v for x, v in SPY_DIV.items() if day < x <= cap_date.isoformat())
+    k = st.median([a[1]["spot"] / (b[1]["spot"] - exdiv(b[0])) for a, b in zip(spx[-6:-1], spy[-6:-1])
                    if a[0] == b[0]] or [S["spot"] / Y["spot"]])
     implied = Y["spot"] * k
     gapS = implied / S["spot"] - 1
@@ -622,10 +629,11 @@ def main():
             lean = ('<h3 class="lean">%s &#183; (v2)</h3><p class="lhl %s">%s</p><div class="plot">%s</div>'
                     % (d["ticker"], cls, d["headline"], svg(lean_copy(d))))
         secs.append('<section><h2 class="%s">%s</h2>'
-                    '<p class="ssub">%s &#183; spot %s at the %s close</p>%s'
+                    '<p class="ssub">%s &#183; %s</p>%s'
                     '<div class="plot">%s</div><p class="note">%s</p>%s</section>'
-                    % (cls, d["headline"], d["ticker"], fmt(d["spot"], d["dp"]),
-                       cap_date.strftime("%A"), r, svg(d), note, lean))
+                    % (cls, d["headline"], d["ticker"], ("%s at the %s close" if d["ticker"] == "SPX" else
+                        "%s, latest quote after the %s close") % (fmt(d["spot"], d["dp"]), cap_date.strftime("%A")),
+                       r, svg(d), note, lean))
 
     html = ("""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
