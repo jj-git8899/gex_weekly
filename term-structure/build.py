@@ -124,15 +124,105 @@ def opex_row(H, i, t, e):
             "posUp": f(top(above, 1)), "posDn": f(top(below, 1)), "negUp": f(top(above, -1)), "negDn": f(top(below, -1))}
 
 
-def matrix(sn, exps, band):
-    """Strike by expiry, $M per 1%: the strikes that matter most inside the 5-session stretch range."""
-    cells = {}
+# ---------- longer view: strike grid and levels by horizon ----------
+def bounds(H, i, t, target):
+    s = H.snaps[i, t].s
+    return {p: [round(s * (1 - w), 2), round(s * (1 + w), 2), round(100 * w, 1)]
+            for p in (70, 90) for w in [H.long_width(i, t, target, p)]}
+
+
+def net_at(sn, exps):
+    """{strike: $M per 1%} summed over the given expiries."""
+    out = {}
     for e in exps:
         for k, g, *_ in sn.rows.get(e, []):
-            if abs(k / sn.s - 1) <= max(band, 0.06):
-                cells.setdefault(k, {})[e] = round(g * sn.usd, 1)
-    keep = sorted(cells, key=lambda k: -max(abs(x) for x in cells[k].values()))[:16]
-    return {"cols": [dm(e) for e in exps], "rows": [[k, [cells[k].get(e) for e in exps]] for k in sorted(keep, reverse=True)]}
+            out[k] = out.get(k, 0.0) + g * sn.usd
+    return out
+
+
+def find_levels(net, s, lo, hi, gap):
+    """Resistance / support = heaviest damping strikes above / below. Weak = amplifying strikes above, which gave way more
+    often than ordinary ones in testing. Drop = amplifying strikes below, where dealers sell into a fall."""
+    above = {k: v for k, v in net.items() if s * (1 + gap) < k <= hi}
+    below = {k: v for k, v in net.items() if lo <= k < s * (1 - gap)}
+    most = max((abs(v) for k, v in net.items() if lo <= k <= hi), default=0)
+    def pick(d, n, floor):
+        top = max((abs(v) for v in d.values()), default=0)
+        ks = sorted((k for k in d if abs(d[k]) >= max(floor * top, 0.08 * most, 0.5)), key=lambda k: -abs(d[k]))
+        return sorted(ks[:n], key=lambda k: abs(k - s))
+    neg = min((v for k, v in net.items() if abs(k / s - 1) <= 0.15), default=0)
+    return {"R": pick({k: v for k, v in above.items() if v > 0}, 2, 0.25), "S": pick({k: v for k, v in below.items() if v > 0}, 2, 0.25),
+            "D": pick({k: v for k, v in below.items() if v < 0}, 2, 0.25),
+            "W": sorted((k for k, v in above.items() if v < 0 and v <= 0.5 * neg and k <= s * 1.15), key=lambda k: net[k])[:2]}
+
+
+def longer(H, i, t):
+    """Strike grid (one column per expiry week, monthly opex on its own) and the levels at three horizons."""
+    sn = H.snaps[i, t]
+    s, exps = sn.s, [e for e in sorted(sn.rows) if sn.date.isoformat() < e <= sn.opex2]
+    groups = {}
+    for e in exps:
+        key = e if e in (sn.opex, sn.opex2) else "%d-%02d" % M.day(e).isocalendar()[:2]
+        groups.setdefault(key, []).append(e)
+    cols = []
+    for k in [k for k, g in groups.items() if k not in (sn.opex, sn.opex2) and sum(sn.gross(e) for e in g) < 0.5]:
+        del groups[k]                                      # a week with next to nothing listed yet
+    for g in sorted(groups.values(), key=lambda g: g[-1]):
+        sg = [x for e in g if (x := H.signal(i, t, e))]
+        b = bounds(H, i, t, M.day(g[-1]))
+        cols.append({"e": dm(g[-1]), "from": dm(g[0]) if len(g) > 1 else None, "opex": g[-1] in (sn.opex, sn.opex2),
+                     "board": round(sum(x[0] for x in sg), 1), "both": round(sum(x[2] for x in sg), 1),
+                     "iv": round(100 * sn.atm[g[-1]]) if g[-1] in sn.atm else None, "r70": b[70], "r90": b[90],
+                     "net": net_at(sn, g)})
+    for a, b in zip(cols, cols[1:]):                       # a later range is never narrower than an earlier one
+        for r in ("r70", "r90"):
+            if b[r][2] < a[r][2]:
+                b[r] = a[r]
+    end = M.add_sessions(sn.date, M.HORIZON)
+    hz = []
+    for name, target, ee in (("5 sessions", end, [e for e in exps if e <= end.isoformat()]),
+                             ("opex", M.day(sn.opex), [e for e in exps if e == sn.opex]),
+                             ("opex", M.day(sn.opex2), [e for e in exps if e == sn.opex2])):
+        if not ee:
+            continue
+        b, net = bounds(H, i, t, target), net_at(sn, ee)
+        lv = find_levels(net, s, b[90][0], b[90][1], max(0.003, 0.15 * b[70][2] / 100))
+        f = lambda k: [k, round(net[k], 1), round(100 * H.long_odds(i, t, target, k))]
+        hz.append({"to": dm(target), "name": name, "r70": b[70], "r90": b[90],
+                   "both": round(sum(x[2] for e in ee if (x := H.signal(i, t, e))), 1), **{q: [f(k) for k in lv[q]] for q in "RSWD"}})
+    tags = {}
+    for h in (h for h in hz if h["name"] == "opex"):
+        for q, word in (("R", "R"), ("S", "S"), ("W", "Weak"), ("D", "Drop")):
+            for n, (k, *_) in enumerate(h[q], 1):
+                name, mon, have = f"{word}{n}" if q in "RS" else word, h["to"].split()[1], tags.setdefault(k, [])
+                if have and have[-1][0].startswith(name + " "):
+                    have[-1][0] += "+" + mon                      # same role at both opex dates
+                else:
+                    have.append([f"{name} {mon}", q])
+    lo, hi = cols[-1]["r70"][0], cols[-1]["r70"][1]
+    near = [k for k in tags if lo * 0.97 <= k <= hi * 1.03]
+    gap = (hi - lo) / 45
+    score = {}
+    for c in cols:
+        inside = {k: abs(v) for k, v in c["net"].items() if lo <= k <= hi}
+        top = max(inside.values(), default=0) or 1
+        for k, v in inside.items():
+            score[k] = max(score.get(k, 0), v / top)
+    rows = set(near)
+    for k in sorted(score, key=lambda k: -score[k]):
+        if len(rows) >= 20:
+            break
+        if score[k] >= 0.5 or all(abs(k - q) >= gap for q in rows):
+            rows.add(k)
+    dates = [end, M.day(sn.opex), M.day(sn.opex2)]
+    grid = [{"k": k, "tags": tags.get(k, []), "v": [round(c["net"][k], 1) if k in c["net"] else None for c in cols],
+             "odds": [round(100 * H.long_odds(i, t, d, k)) for d in dates] if abs(k / s - 1) > 0.001 else None}
+            for k in sorted(rows, reverse=True)]
+    dots = [[n, k, round(v, 1)] for n, c in enumerate(cols)
+            for k, v in sorted(c["net"].items(), key=lambda r: -abs(r[1]))[:14] if cols[-1]["r90"][0] <= k <= cols[-1]["r90"][1]]
+    for c in cols:
+        del c["net"]
+    return {"cols": cols, "rows": grid, "hz": hz, "dots": dots, "dates": [dm(d) for d in dates]}
 
 
 # ---------- one ticker ----------
@@ -160,12 +250,6 @@ def ticker(H, i, t, events):
         te = sn.atm_te and p.atm_te
         ivp = (sn.iv_days(8, sn.atm_te if te else sn.atm_fit) or 0) - (p.iv_days(8, p.atm_te if te else p.atm_fit) or 0)
     band = rng["d5_90"][2] / 100
-    exps = sn.through + ([sn.opex2] if sn.opex2 in sn.sums else [])
-    strip = []
-    for e in exps:
-        sg = H.signal(i, t, e)
-        strip.append({"e": dm(e), "opex": e in (sn.opex, sn.opex2), "board": round(sg[0], 1), "both": round(sg[2], 1),
-                      "iv": round(100 * sn.atm[e]) if e in sn.atm else round(100 * sn.atm_fit[e]) if e in sn.atm_fit else None})
     d = {"t": t, "name": NAMES.get(t, ""), "spot": sn.s, "chg": round(100 * (sn.s / p.s - 1), 1) if p else None,
          "lean": lean, "leanText": LEANS[lean],
          "board": round(g, 1), "vol": round(v, 1), "both": round(both, 1), "gross": round(gross, 1),
@@ -177,9 +261,9 @@ def ticker(H, i, t, events):
                 "recent": round(100 * o["rec"] * 1.25 * math.sqrt(252)),
                 "skew": round(100 * (M.smile_at(c, -0.05) - M.smile_at(c, 0.05)), 1) if c else None},
          "rng": rng, "flip": {k: (round(x, 1) if isinstance(x, float) else x) for k, x in z.items()} if z else None,
-         "levels": lv, "strip": strip, "opex": [opex_row(H, i, t, sn.opex), opex_row(H, i, t, sn.opex2)],
+         "levels": lv, "long": longer(H, i, t), "opex": [opex_row(H, i, t, sn.opex), opex_row(H, i, t, sn.opex2)],
          "strikes": [[k, round(x[0], 1)] for k, x in sorted(agg.items()) if abs(k / sn.s - 1) <= band * 1.12 and abs(x[0]) >= 0.05],
-         "matrix": matrix(sn, exps, band), "event": events.get(t)}
+         "event": events.get(t)}
     if d["split"]:
         d["split"]["e"] = dm(d["split"]["e"])
     d["nearer"] = round(H.nearer(i, t), 1)
@@ -259,6 +343,19 @@ def headlines(ds, opex, opex2):
     elif rich:
         out.append("Options expect things to calm down in " + join([d["t"] for d in rich[:3]]) + ": "
                    + ", ".join(f"{d['iv']['opex']}% implied vol against {d['iv']['recent']}% recent" for d in rich[:3]) + ".")
+    far = [(d, h) for d in ds for h in d["long"]["hz"] if h["to"] == dm(opex) and h["name"] == "opex"]
+    if far:
+        a, b = min(far, key=lambda x: x[1]["r70"][2]), max(far, key=lambda x: x[1]["r70"][2])
+        line = (f"Out to {dm(opex)}, likely ranges run from ±{a[1]['r70'][2]:.0f}% in <b>{a[0]['t']}</b> to "
+                f"±{b[1]['r70'][2]:.0f}% in <b>{b[0]['t']}</b>.")
+        wk = [(d["t"], h["W"][0][0]) for d, h in far if h["W"] and h["W"][0][0] <= h["r70"][1]]
+        if wk:
+            line += (" Weak spots above, where strikes have given way more easily: "
+                     + ", ".join(f"<b>{t}</b> {px(k)}" for t, k in wk[:4]) + ".")
+        bare = [d["t"] for d, h in far if not h["S"]]
+        if bare:
+            line += f" No heavy support strike in the {dm(opex)} positions for {join(bare)}."
+        out.append(line)
     two = [d for d in ds if d["opex"][1]["listed"] and not d["opex"][1]["flat"]]
     a = [d["t"] for d in two if d["both"] < 0 < d["opex"][1]["both"] and d["lean"] != "flat"]
     b = [d["t"] for d in two if d["both"] > 0 > d["opex"][1]["both"] and d["lean"] != "flat"]

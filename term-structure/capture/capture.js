@@ -11,7 +11,7 @@
 
 (async () => {
   const TICKERS = (window.TE_TICKERS || ['NVDA', 'TSLA', 'AAPL', 'AMZN', 'GOOGL', 'AVGO', 'TSM']);
-  const KEEP_EXPIRIES = window.TE_KEEP || 6;          // per-strike rows kept for the next N expiries
+  const KEEP_EXPIRIES = window.TE_KEEP || 6;          // per-strike rows kept for the next N expiries, and always through the second monthly opex
   const tok = localStorage.getItem('access_token');
   if (!tok) throw new Error('Not signed in to TradeEcho (no access_token in this tab)');
 
@@ -36,7 +36,7 @@
     const d = j.data, m = d.metadata;
     const exps = [...new Set(d.data.map(r => r.expiration.slice(0, 10)))].sort();
     // keep the next N expiries, everything through the next monthly opex, and the following monthly opex
-    const keep = exps.filter(e => e > today).filter((e, i) => i < KEEP_EXPIRIES || e <= OPEX || e === OPEX2);
+    const keep = exps.filter(e => e > today).filter((e, i) => i < KEEP_EXPIRIES || e <= OPEX2);
     const sums = {};
     for (const r of d.data) {
       const e = r.expiration.slice(0, 10);

@@ -15,6 +15,8 @@ HORIZON = 5                 # sessions ahead for the longer range and the level 
 LIVE_SINCE = "2026-12-22"   # first close published with this model; the live record counts from here
 RANGE_PRIOR = {70: 1.04, 90: 1.645}      # normal-distribution multiples, before history exists
 RANGE_PRIOR_N = 20
+LONG_ODDS = 1.15            # fitted once on 10 to 25 session windows to 2026-12-24
+LONG_TEST = 15              # sessions, the longer window kept in the track record
 BETA_PRIOR = -0.6           # vol points per +1% in the stock, before history exists
 MIN_WARMUP = 8              # sessions of history before a date counts in the track record
 FLIP_DAYS = 3
@@ -282,6 +284,31 @@ class History:
     def half_width(self, i, t, h, p):
         return self.k(i, h, p) * self.obs[i, t]["u"][h]
 
+    def long_width(self, i, t, target, p):
+        """Half-width of the range at any later date. Up to 5 sessions it blends implied and recent moves; from there the
+        recent part fades out by 10 sessions, because implied vol alone did best over longer windows."""
+        sn, o = self.snaps[i, t], self.obs[i, t]
+        h = sessions_between(sn.date, target)
+        if h in (1, HORIZON):
+            return self.half_width(i, t, h, p)
+        w = total_var(sn.atm, sn.date, target)
+        rec = o["rec"] * 1.25 * math.sqrt(h)
+        iv = math.sqrt(w) if w else rec
+        fade = min(1.0, max(0.0, (h - HORIZON) / HORIZON))      # 0 at 5 sessions, 1 from 10
+        a = 0.5 * (1 - fade)
+        near = self.k(i, 1, p) + (self.k(i, HORIZON, p) - self.k(i, 1, p)) * min(1.0, (h - 1) / (HORIZON - 1))
+        width = (near + (RANGE_PRIOR[p] - near) * fade) * iv ** (1 - a) * rec ** a
+        return max(width, self.half_width(i, t, HORIZON if h > HORIZON else 1, p))
+
+    def long_odds(self, i, t, target, k):
+        """Chance (0-1) of at least one close past strike k by a later date, from distance and implied vol."""
+        sn = self.snaps[i, t]
+        if sessions_between(sn.date, target) <= HORIZON:
+            return self.odds(i, t, k)
+        w = total_var(sn.atm, sn.date, target) or (self.obs[i, t]["rec"] * 1.25) ** 2 * sessions_between(sn.date, target)
+        p = 2 * (1 - ncdf(LONG_ODDS * abs(math.log(k / sn.s)) / math.sqrt(w)))
+        return min(0.97, max(0.02, p, self.odds(i, t, k)))
+
     # --- spot / vol link ---
     def beta(self, i, t):
         """Vol points per +1% move in the stock, from day pairs known at session i, shrunk to the pooled slope."""
@@ -398,6 +425,11 @@ class History:
                 tests = [(i, t, o["r"][h]) for (i, t), o in self.obs.items() if i >= i0 and o["r"][h] is not None]
                 rg[h] = {"n": len(tests), **{p: round(100 * sum(abs(r) <= self.half_width(i, t, h, p) for i, t, r in tests)
                                                      / len(tests)) if tests else None for p in (70, 90)}}
+            far = [(i, t, self.close[t, i + LONG_TEST] / sn.s - 1) for (i, t), sn in self.snaps.items()
+                   if i >= i0 and (t, i + LONG_TEST) in self.close]
+            rg[LONG_TEST] = {"n": len(far), **{p: round(100 * sum(
+                abs(r) <= self.long_width(i, t, add_sessions(self.snaps[i, t].date, LONG_TEST), p) for i, t, r in far)
+                / len(far)) if far else None for p in (70, 90)}}
             out["ranges"][lab] = rg
             a, d = [], []
             for (i, t), o in self.obs.items():

@@ -36,7 +36,19 @@ data/events.json      known dates per ticker, e.g. {"NVDA": [{"date": "2027-02-2
 - **Odds** = chance of a close past a strike within 5 sessions, from distance and vol only, the same up and down.
 - **Change split** = yesterday's positions revalued at today's price, time and vol; the rest is new positions (capped per strike by the change in open interest, from 2026-12-23), or strikes entering or
   leaving the +/-25% range TradeEcho sends. Within 4 days of opex it uses the following opex.
+- **Longer view** (from 2026-12-28): strike grid with one column per expiry week and the two monthly opex dates, levels at three horizons, and
+  the expected-range map. Opex levels use only the positions expiring that day. R / S = heaviest damping strikes above / below;
+  Weak = heavy amplifying strikes above; Drop = heavy amplifying strikes below. Never call an amplifying strike below the price support.
+- **Longer ranges** fade from the 5-session blend to implied vol alone by 10 sessions, with the plain normal multiples (1.04, 1.645).
+  **Longer odds** = 2 x (1 - N(1.15 x distance / implied sd)). A 15-session window is kept in the track record.
 - **Flip** = TradeEcho's flip over 3 sessions, shown as a zone. Secondary.
+
+## Tested for the longer view (53 closes to 2026-12-24, only 3 to 9 independent windows, so indicative)
+
+- Beyond 5 sessions implied vol alone beat blending in recent moves at 10, 15 and 20 sessions.
+- Monthly-board strikes against ordinary strikes at the same distance, share holding for 5 sessions: damping above 84% v 79% (could be chance);
+  amplifying above 38% v 57% (clear); amplifying below, no clear difference; damping below, too few cases.
+- No pull towards the biggest strike at opex (7 of 20 moved towards it), so no pin is shown.
 
 ## Tested and left out (51 closes to 2026-12-22)
 

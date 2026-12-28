@@ -55,6 +55,11 @@ b = json.load(open(os.path.join(B.DATA, f"built-{date}.json")))
 ok("built file is for this date", b["snapshot"] == date and len(b["tickers"]) == len(raw))
 ok("board changes add up", all(abs(s["now"] - s["was"] - s["price"] - s["new"] - s["window"]) < 0.35 for d in b["tickers"] if (s := d["split"])))
 ok("odds are sane", all(2 <= l["odds"] <= 97 for d in b["tickers"] for l in d["levels"]))
+lg = [d["long"] for d in b["tickers"]]
+ok("longer ranges widen with time", all(x["r70"][2] <= y["r70"][2] and x["r90"][2] <= y["r90"][2] for g in lg for x, y in zip(g["cols"], g["cols"][1:])))
+ok("longer odds rise with time", all(r["odds"] is None or r["odds"] == sorted(r["odds"]) for g in lg for r in g["rows"]) or b["nextOpex"] <= str(M.add_sessions(M.day(date), 5)))
+ok("grid adds up to the boards", all(abs(c["board"] - sum(M.Snap(M.day(date), d["t"], raw[d["t"]]).net(e) for e in ee)) < 0.2
+   for d in b["tickers"] for c, ee in [(next(c for c in d["long"]["cols"] if c["e"] == b["opex"]), [b["nextOpex"]])]))
 r = b["record"]["ranges"]["replay"]
 ok("range record near target", all(abs(r[h][p] - int(p)) <= 8 for h in ("1", "5") for p in ("70", "90")), str(r))
 # fixed point: the 2026-12-21 snapshot must always give the same figures

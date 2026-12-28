@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TradeEcho Single Stocks Term Structure</title>
-<meta name="claude:search" content="Nightly dealer-positioning dashboard for seven large US stocks (NVDA, TSLA, AAPL, AMZN, GOOGL, AVGO, TSM), built from TradeEcho Dealer Edge data. Shows a one-row summary per stock, then one dark panel each with a strike ladder chart, expected closing ranges, reference levels with odds, positioning and implied vol by expiry, and a running track record.">
+<meta name="claude:search" content="Nightly dealer-positioning dashboard for seven large US stocks (NVDA, TSLA, AAPL, AMZN, GOOGL, AVGO, TSM), built from TradeEcho Dealer Edge data. Shows a one-row summary per stock, then one dark panel each with a strike ladder chart, expected closing ranges, reference levels with odds, a longer view to the next two monthly option expiries with a strike-by-expiry grid marking resistance and support, and a running track record.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
 <style>
 :root{color-scheme:dark;--bg:#121416;--panel:#1b1e21;--line:#2f3438;--ink:#f1f0ec;--soft:#b3b8bb;--damp:#4cc2a2;--amp:#ff7a5c;--flip:#b7a8ff;--band:#6d8fb3}
@@ -52,7 +52,7 @@ header p{margin:8px 0 0;color:var(--soft);max-width:75ch}
 <style>
 .sum{padding:26px 0 8px}
 .sum h2,.rec h2{font-size:20px;margin-bottom:10px}
-.sum table{min-width:940px}
+.sum table{min-width:1060px}
 .sum td{padding-top:10px;padding-bottom:10px}
 .sum a{color:inherit;text-decoration:none}.sum a:hover .tk,.sum a:focus-visible .tk{text-decoration:underline}
 .tk{font-weight:600;font-size:16px}
@@ -91,14 +91,31 @@ svg text{font:13px Inter,system-ui,sans-serif;fill:var(--ink)}
 .lv td{padding:6px 10px 6px 0;font-size:14px}.lv td:first-child{font-weight:600;font-size:15px}
 .lv .spot td{color:var(--soft);font-size:13px;font-weight:500;padding:4px 0;background:linear-gradient(var(--ink),var(--ink)) 0 50%/100% 1px no-repeat;border:0}
 .lv .spot span{background:var(--bg);padding-right:10px;color:var(--ink)}
-.exp{margin-top:20px}
-.exp table{min-width:var(--mw,640px)}
-.exp th,.exp td{text-align:right;padding:5px 8px;font-size:14px;white-space:nowrap}
-.exp th:first-child,.exp td:first-child{text-align:left;padding-left:0;color:var(--soft);font-size:13px}
-.exp .ox{background:#262b2f;color:var(--ink);font-weight:600}
-details{margin-top:14px}
-summary{cursor:pointer;font-weight:500;padding:10px 0;min-height:44px}
-summary:focus-visible,a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.lg{margin-top:26px;border-top:1px solid var(--line);padding-top:20px}
+.st .lt{font-size:20px;margin-bottom:14px}
+.hzs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 30px}
+.hz{border-top:3px solid var(--band);padding-top:9px}
+.hz h4{margin:0;font:500 14px Inter,sans-serif;color:var(--soft)}
+.hz p{margin:3px 0 0;font-size:13px}.hz .big{font-size:24px;margin-top:5px}
+.hz dl{display:grid;grid-template-columns:92px minmax(0,1fr);gap:5px 10px;margin:11px 0 0;font-size:14px}
+.hz dt{color:var(--soft);font-size:13px;line-height:1.35;padding-top:2px}.hz dd{margin:0}
+.lvl{display:block;white-space:nowrap}
+.hn{margin:12px 0 20px;font-size:13px}
+.g3{display:grid;grid-template-columns:minmax(0,.6fr) minmax(0,1.5fr);gap:26px;align-items:start}
+.g3 p{font-size:13px;margin:8px 0 0}
+.grid th,.grid td{text-align:right;padding:4px 5px;font-size:13px;white-space:nowrap;border-color:transparent}
+.grid thead th{border-bottom:1px solid var(--line);color:var(--ink)}.grid .nm{font-weight:400}
+.grid td:first-child,.grid th:first-child{text-align:left;font-weight:600;padding-left:0;position:sticky;left:0;background:var(--bg)}
+.grid th:nth-child(2),.grid .role{text-align:left}
+.grid .ox{font-weight:700}.grid .out{opacity:.55}
+.grid .g1{border-left:1px solid var(--line);padding-left:10px}
+.role span{font-weight:600}.tR,.tS{color:var(--damp)}.tW,.tD{color:var(--amp)}
+.now td{border-block:1px solid var(--ink)!important;padding:3px 7px}.now td:nth-child(2){text-align:left;color:var(--soft)}
+.tot td{font-size:13px}.tot tr:first-child td{border-top:1px solid var(--line)}
+.tot td:first-child{font-weight:400;color:var(--soft)}
+@media(max-width:1080px){.g3{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:760px){.hzs{grid-template-columns:minmax(0,1fr)}.grid{min-width:0!important}.grid th,.grid td{padding:4px 4px}.grid td.role{white-space:normal;min-width:58px;line-height:1.25}.grid .role span{display:block}.tot tr:last-child td{white-space:normal}}
+a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 .mx td,.mx th{text-align:right;padding:4px 8px;font-size:13px;border:0;white-space:nowrap}
 .mx td:first-child,.mx th:first-child{text-align:left;font-weight:600;padding-left:0}
 .ev{background:#33291a;padding:9px 13px;border-radius:4px;margin:0 0 16px;font-size:14px}
@@ -131,13 +148,14 @@ const p0=v=>'$'+(v>=100?v.toFixed(0):v.toFixed(1));
 const pc=x=>(x>0?'+':x<0?'−':'')+Math.abs(x).toFixed(1)+'%';
 const LC={swingBelow:'a',swing:'a',flat:'s',steadyBelow:'d',steady:'d'};
 const D=P.tickers;
+const rg=r=>p0(r[0])+'–'+p0(r[1]).slice(1);
 
 $('sub').textContent=P.date+' close. Positioning is in dollars dealers must trade per 1% move in the stock. The next 5 sessions run to '+P.end+(P.closed.length?' (market closed '+P.closed.join(', ')+')':'')+'.';
 $('heads').innerHTML=P.headlines.map(h=>'<li>'+h+'</li>').join('');
 
 const mx=Math.max(...D.map(d=>Math.abs(d.both)));
 $('sumh').textContent='At a glance, into the '+P.opex+' opex';
-$('sum').innerHTML='<thead><tr><th>Stock</th><th class="n">Close</th><th>Setup</th><th style="width:17%">Board with vol effect</th><th class="n">New positions today</th><th class="n">Implied vol, 1 week</th><th class="n">Next close, likely</th><th class="n">5 sessions, likely</th></tr></thead><tbody>'+D.map(d=>{
+$('sum').innerHTML='<thead><tr><th>Stock</th><th class="n">Close</th><th>Setup</th><th style="width:17%">Board with vol effect</th><th class="n">New positions today</th><th class="n">Implied vol, 1 week</th><th class="n">Next close, likely</th><th class="n">5 sessions, likely</th><th class="n">To '+P.opex+', likely</th></tr></thead><tbody>'+D.map(d=>{
   const w=Math.abs(d.both)/mx*50;
   return '<tr><td><a href="#'+d.t.toLowerCase()+'"><span class="tk">'+d.t+'</span><span class="nm">'+d.name+'</span></a></td>'+
   '<td class="n">$'+d.spot.toFixed(2)+'<span class="nm">'+(d.chg==null?'':pc(d.chg))+'</span></td>'+
@@ -146,10 +164,34 @@ $('sum').innerHTML='<thead><tr><th>Stock</th><th class="n">Close</th><th>Setup</
   '<td class="n">'+(d.split?m(d.split.new):'–')+'</td>'+
   '<td class="n">'+d.iv.week+'%<span class="nm">'+(d.iv.chg==null?'':pc(d.iv.chg).replace('%',' pts'))+'</span></td>'+
   '<td class="n">'+p0(d.rng.d1_70[0])+'–'+p0(d.rng.d1_70[1]).slice(1)+'<span class="nm">±'+d.rng.d1_70[2].toFixed(1)+'%</span></td>'+
-  '<td class="n">'+p0(d.rng.d5_70[0])+'–'+p0(d.rng.d5_70[1]).slice(1)+'<span class="nm">±'+d.rng.d5_70[2].toFixed(1)+'%</span></td></tr>'}).join('')+'</tbody>';
+  '<td class="n">'+p0(d.rng.d5_70[0])+'–'+p0(d.rng.d5_70[1]).slice(1)+'<span class="nm">±'+d.rng.d5_70[2].toFixed(1)+'%</span></td>'+(h=>'<td class="n">'+rg(h.r70)+'<span class="nm">±'+h.r70[2].toFixed(1)+'%</span></td>')(d.long.hz.find(h=>h.to===P.opex)||d.long.hz[0])+'</tr>'}).join('')+'</tbody>';
 $('sumn').innerHTML='<b>Setup</b> describes how big moves tend to be, not which way they go. <b>Vol effect</b> is the extra hedging when implied vol shifts with the stock (from TradeEcho\'s VEX). <b>New positions</b> strips out what price, time and vol did to yesterday\'s board. <b>Likely</b> means about 7 closes in 10.';
 
 $('nav').innerHTML=D.map(d=>'<a class="'+(d.lean==='flat'?'':d.both<0?'amp':'damp')+'" href="#'+d.t.toLowerCase()+'">'+d.t+'</a>').join('')+'<a href="#record">Track record</a>';
+
+// longer view: levels by horizon, expected-range map and the strike grid
+const g1=v=>(v<0?'−':'+')+(Math.abs(v)>=10?Math.abs(v).toFixed(0):Math.abs(v).toFixed(1));
+const longer=d=>{
+  const G=d.long, C=G.cols, colMax=C.map((_,n)=>Math.max(...G.rows.map(r=>Math.abs(r.v[n]||0)),1));
+  const lev=(L,none)=>L.length?L.map(([k,v,p])=>'<span class="lvl"><b>'+px(k)+'</b> <span class="'+c(v)+'">'+m(v)+'</span> <span class="s">'+p+'%</span></span>').join(''):'<span class="s">'+none+'</span>';
+  const H=G.hz.map(h=>'<div class="hz"><h4>'+(h.name==='opex'?'To '+h.to+' opex':'5 sessions, to '+h.to)+'</h4><p class="big">'+rg(h.r70)+'</p><p class="s">Likely, ±'+h.r70[2].toFixed(h.r70[2]<10?1:0)+'%. 9 in 10: '+rg(h.r90)+'</p>'+
+    '<dl><dt>Resistance</dt><dd>'+lev(h.R,'none heavy')+'</dd><dt>Support</dt><dd>'+lev(h.S,'none heavy')+'</dd>'+'<dt>Weak spot above</dt><dd>'+lev(h.W,'none')+'</dd><dt>Drop risk below</dt><dd>'+lev(h.D,'none')+'</dd>'+'</dl></div>').join('');
+  const head='<thead><tr><th>Strike</th><th>Role</th>'+C.map(x=>'<th class="'+(x.opex?'ox':'')+'">'+(x.from?'<span class="nm">'+x.from+' to</span>':x.opex?'<span class="nm">opex</span>':'')+x.e+'</th>').join('')+G.dates.map((x,n)=>'<th class="'+(n?'':'g1')+'"><span class="nm">past by</span>'+x+'</th>').join('')+'</tr></thead>';
+  let body='', done=false;
+  const spot='<tr class="now"><td>$'+d.spot.toFixed(2)+'</td><td colspan="'+(1+C.length+G.dates.length)+'">close</td></tr>';
+  G.rows.forEach(r=>{
+    if(!done&&r.k<d.spot){body+=spot;done=true}
+    body+='<tr><td>'+px(r.k)+'</td><td class="role">'+r.tags.map(([w,q])=>'<span class="t'+q+'">'+w+'</span>').join(' ')+'</td>'+
+    r.v.map((v,n)=>{const inn=r.k>=C[n].r70[0]&&r.k<=C[n].r70[1], bg=v==null||Math.abs(v)<.05?'':'background-color:color-mix(in srgb,var(--'+(v>=0?'damp':'amp')+') '+Math.round(5+50*Math.sqrt(Math.abs(v)/colMax[n]))+'%,transparent)';
+      return '<td class="'+(inn?'in':'out')+'" style="'+bg+'">'+(v==null||Math.abs(v)<.05?'·':g1(v))+'</td>'}).join('')+
+    (r.odds||[]).map((o,n)=>'<td class="'+(n?'':'g1')+'">'+o+'%</td>').join('')+'</tr>'});
+  if(!done) body+=spot;
+  const row=(l,f)=>'<tr><td colspan="2">'+l+'</td>'+C.map(f).join('')+G.dates.map((_,n)=>'<td class="'+(n?'':'g1')+'"></td>').join('')+'</tr>';
+  const foot='<tbody class="tot">'+row('Board',x=>'<td class="'+c(x.board)+'">'+g1(x.board)+'</td>')+row('With vol effect',x=>'<td class="'+c(x.both)+'">'+g1(x.both)+'</td>')+row('Implied vol',x=>'<td>'+(x.iv==null?'–':x.iv+'%')+'</td>')+row('Likely range',x=>'<td>'+rg(x.r70)+'</td>')+'</tbody>';
+  return '<div class="lg"><h3 class="lt">Longer view: levels and expected ranges to '+C[C.length-1].e+'</h3>'+
+  '<div class="hzs">'+H+'</div><p class="s hn">Opex levels use the positions expiring that day; 5-session levels use expiries up to then. Beside each: positioning per 1% move, then the chance of a close past it by that date. At weak spots and drop-risk strikes dealers trade with the move.</p>'+
+  '<div class="g3"><div><h3>Expected range and heavy strikes<span>by expiry</span></h3><svg data-m="'+d.t+'" height="420" role="img" aria-label="'+d.t+' expected price range widening to '+C[C.length-1].e+' with the heaviest strikes at each expiry"></svg><p class="s">Shaded: likely range, then 9 in 10. Bigger dots are heavier strikes.</p></div>'+
+  '<div><h3>Strike grid<span>$M per 1% move; faded cells are outside the likely range for that date</span></h3><div class="scroll"><table class="grid" style="min-width:'+(130+C.length*58+G.dates.length*46)+'px">'+head+'<tbody>'+body+'</tbody>'+foot+'</table></div></div></div></div>'};
 
 $('main').innerHTML=D.map(d=>{
   const f=(l,v,n,k='')=>'<div>'+l+'<span class="big '+k+'">'+v+'</span>'+n+'</div>', sp=d.split;
@@ -161,9 +203,6 @@ $('main').innerHTML=D.map(d=>{
     lv+='<tr><td>'+px(l.k)+'</td><td class="n s">'+pc(l.dist)+'</td><td><span class="'+c(l.m)+'">'+m(l.m)+' '+(l.m>=0?'slows moves':'speeds moves')+'</span>'+(l.fades?'<span class="nm">mostly expires by '+l.fades+'</span>':'')+'</td><td class="n">'+l.odds+'%</td></tr>';
   }
   if(!spotDone) lv+=spotRow;
-  const cell=x=>x==null?'<td class="s">–</td>':'<td class="'+c(x)+'">'+m(x)+'</td>';
-  const S=d.strip, at=(o,a,b)=>{const z=[o[a],o[b]].filter(Boolean).sort((x,y)=>Math.abs(y[1])-Math.abs(x[1]))[0];return z?px(z[0])+' <span class="'+c(z[1])+'">'+m(z[1])+'</span>':'–'};
-  const mm=Math.max(...d.matrix.rows.flatMap(r=>r[1].map(x=>Math.abs(x||0))),1);
   return '<section class="st" id="'+d.t.toLowerCase()+'"><div class="w">'+
   '<div class="hd"><h2>'+d.t+'<small>'+d.name+'</small></h2><span class="big">$'+d.spot.toFixed(2)+'</span><span class="s">'+(d.chg==null?'':pc(d.chg)+' today')+'</span><span class="big '+LC[d.lean]+'" style="font-size:20px">'+d.leanText+'</span></div>'+
   '<p class="why">'+d.why+'</p>'+(d.event?'<p class="ev">'+d.event.what.charAt(0).toUpperCase()+d.event.what.slice(1)+' on '+d.event.date+'. Implied vol prices some of it in, but a surprise can go well past these ranges.</p>':'')+
@@ -176,11 +215,7 @@ $('main').innerHTML=D.map(d=>{
    f('Implied vol to '+P.opex,d.iv.opex==null?'–':d.iv.opex+'%','Recent actual '+d.iv.recent+'%')+
    f('Downside premium',d.iv.skew==null?'–':(d.iv.skew>0?'+':'')+d.iv.skew.toFixed(1)+' pts','Vol 5% below the close, less 5% above')+
   '</div><h3>Reference levels<span>chance of a close past each by '+P.end+'</span></h3><table class="lv"><thead><tr><th>Strike</th><th class="n">Away</th><th>Positioning there</th><th class="n">Chance</th></tr></thead><tbody>'+lv+'</tbody></table></div></div>'+
-  '<div class="exp scroll" style="--mw:'+(110+S.length*76)+'px"><h3>Term structure<span>each expiry on its own</span></h3><table><thead><tr><th>Expiry</th>'+S.map(x=>'<th class="'+(x.opex?'ox':'')+'">'+x.e+'</th>').join('')+'</tr></thead><tbody><tr><td>Board</td>'+S.map(x=>cell(x.board)).join('')+'</tr><tr><td>With vol effect</td>'+S.map(x=>cell(x.both)).join('')+'</tr><tr><td>Implied vol</td>'+S.map(x=>'<td>'+(x.iv==null?'–':x.iv+'%')+'</td>').join('')+'</tr></tbody></table></div>'+
-  '<details><summary>Next two opex dates and strike-by-expiry detail</summary><div class="scroll"><table style="min-width:560px"><thead><tr><th>Opex</th><th class="n">Board</th><th class="n">With vol effect</th><th>Biggest strike above</th><th>Biggest strike below</th></tr></thead><tbody>'+
-   d.opex.map(o=>o.listed?'<tr><td><b>'+o.e+'</b></td><td class="n '+c(o.board)+'">'+m(o.board)+'</td><td class="n '+c(o.both)+'">'+m(o.both)+'</td><td>'+at(o,'posUp','negUp')+'</td><td>'+at(o,'posDn','negDn')+'</td></tr>':'<tr><td><b>'+o.e+'</b></td><td colspan="4" class="s">not listed by TradeEcho yet</td></tr>').join('')+'</tbody></table></div>'+
-   '<div class="scroll" style="margin-top:14px"><table class="mx" style="min-width:'+(70+d.matrix.cols.length*74)+'px"><thead><tr><th>Strike</th>'+d.matrix.cols.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+
-   d.matrix.rows.map(r=>'<tr><td>'+px(r[0])+'</td>'+r[1].map(x=>x==null||Math.abs(x)<.05?'<td class="s">–</td>':'<td style="background:color-mix(in srgb,var(--'+(x>=0?'damp':'amp')+') '+Math.round(6+44*Math.sqrt(Math.abs(x)/mm))+'%,transparent)">'+m(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></details>'+
+  longer(d)+
   '</div></section>'}).join('');
 
 // strike ladder: true price scale, bars left (amplifying) and right (damping)
@@ -211,22 +246,42 @@ const draw=svg=>{
   if(Math.abs(e1-e5)>22)o+='<text x="'+(L+6)+'" y="'+(e5+15)+'" style="fill:#c9d8e8">likely by '+P.end+'</text>';
   svg.innerHTML=o;
 };
-const ro=new ResizeObserver(es=>es.forEach(e=>draw(e.target)));
-document.querySelectorAll('svg[data-t]').forEach(s=>ro.observe(s));
+// expected-range map: one step per expiry, true price scale
+const map=svg=>{
+  const d=D.find(x=>x.t===svg.dataset.m), G=d.long, C=G.cols, W=svg.clientWidth; if(!W) return;
+  const wide=innerWidth>1080, tb=svg.closest('.g3').children[1], Ht=wide?Math.max(420,Math.min(620,tb.offsetHeight-64)):400; svg.setAttribute('height',Ht);
+  const last=C[C.length-1], a=last.r90[0], b=last.r90[1], T=10, B=Ht-26, L=52, R=W-46, y=v=>B-(v-a)/(b-a)*(B-T), x=n=>L+(n+1)*(R-L)/C.length;
+  const area=k=>'M'+L+','+y(d.spot)+C.map((q,n)=>'L'+x(n)+','+y(q[k][1])).join('')+C.map((_,n)=>{const j=C.length-1-n;return 'L'+x(j)+','+y(C[j][k][0])}).join('')+'Z';
+  let o='<path d="'+area('r90')+'" fill="var(--band)" opacity=".16"/><path d="'+area('r70')+'" fill="var(--band)" opacity=".3"/>';
+  const tight=(R-L)/C.length<50;
+  C.forEach((q,n)=>{o+='<line x1="'+x(n)+'" x2="'+x(n)+'" y1="'+T+'" y2="'+B+'" stroke="var(--line)"'+(q.opex?'':' stroke-dasharray="2 4"')+'/><text x="'+x(n)+'" y="'+(Ht-7)+'" text-anchor="middle" style="'+(q.opex?'font-weight:600':'fill:var(--soft)')+'">'+(tight&&!q.opex&&(n>0)?'':q.e)+'</text>'});
+  o+='<line x1="'+L+'" x2="'+R+'" y1="'+y(d.spot)+'" y2="'+y(d.spot)+'" stroke="var(--ink)" stroke-dasharray="5 4"/>';
+  const top=Math.max(...G.dots.map(q=>Math.abs(q[2])),1), rad=v=>1.5+13*Math.sqrt(Math.abs(v)/top);
+  for(const [n,k,v] of G.dots) o+='<circle cx="'+x(n)+'" cy="'+y(k)+'" r="'+rad(v).toFixed(1)+'" fill="var(--'+(v>=0?'damp':'amp')+')" opacity=".78"><title>'+C[n].e+' '+px(k)+' '+m(v)+'</title></circle>';
+  // price labels: close, then the monthly opex levels, left; edges of the likely range at the last date, right
+  const mo=G.hz.filter(h=>h.name==='opex')[0]||G.hz[0], lab=[{y:y(d.spot),t:'$'+d.spot.toFixed(0),w:700}];
+  ['R','S','W','D'].forEach(q=>mo[q].forEach(l=>lab.push({y:y(l[0]),t:px(l[0]),w:500})));
+  const put=[];for(const l of lab)if(l.y>T&&l.y<B&&put.every(q=>Math.abs(q.y-l.y)>=15))put.push(l);
+  for(const l of put)o+='<text x="'+(L-7)+'" y="'+(l.y+4.5)+'" text-anchor="end" style="font-weight:'+l.w+'">'+l.t+'</text>';
+  for(const v of last.r70)if(v>60&&v>=a&&v<=b&&v!==last.r70[2])o+='<text x="'+(R+16)+'" y="'+(y(v)+4.5)+'" style="fill:#c9d8e8">'+p0(v)+'</text>';
+  svg.innerHTML=o;
+};
+const ro=new ResizeObserver(es=>es.forEach(e=>(e.target.dataset.t?draw:map)(e.target)));
+document.querySelectorAll('svg[data-t],svg[data-m]').forEach(s=>ro.observe(s));
 
 // ---- track record ----
 const R=P.record, q=R.ranges.replay, lv=R.ranges.live, sg=R.signal.replay, sl=R.signal.live, K=P.check;
 const pct=(x,n)=>n?x+'%':'–', word={likely:'inside likely',stretch:'inside 9 in 10',outside:'outside both'};
 $('rec').innerHTML=
  '<div><h3>Ranges: how often the close landed inside</h3><table><thead><tr><th></th><th class="n">Target</th><th class="n">Replay</th><th class="n">Live</th></tr></thead><tbody>'+
- [[1,'Next close'],[5,'5 sessions']].flatMap(([h,l])=>[70,90].map(p=>'<tr><td>'+l+', '+(p===70?'likely':'9 in 10')+'</td><td class="n s">'+p+'%</td><td class="n">'+pct(q[h][p],q[h].n)+'</td><td class="n">'+pct(lv[h][p],lv[h].n)+'</td></tr>')).join('')+
+ [[1,'Next close'],[5,'5 sessions'],[15,'15 sessions']].flatMap(([h,l])=>[70,90].map(p=>'<tr><td>'+l+', '+(p===70?'likely':'9 in 10')+'</td><td class="n s">'+p+'%</td><td class="n">'+pct(q[h][p],q[h].n)+'</td><td class="n">'+pct(lv[h][p],lv[h].n)+'</td></tr>')).join('')+
  '</tbody></table><p>Replay uses only what was known each night, over '+q[1].n+' stock-days. Live counts from '+P.live+(lv[1].n?' ('+lv[1].n+' stock-days so far).':'; its first result comes at the next close.')+'</p></div>'+
  '<div><h3>Setup: next-day move against what options implied</h3><table><thead><tr><th></th><th class="n">Replay</th><th class="n">Live</th></tr></thead><tbody><tr><td class="a">Amplifying board</td><td class="n">'+(sg.amp??'–')+'×</td><td class="n">'+(sl.amp==null?'–':sl.amp+'×')+'</td></tr><tr><td class="d">Damping board</td><td class="n">'+(sg.damp??'–')+'×</td><td class="n">'+(sl.damp==null?'–':sl.damp+'×')+'</td></tr></tbody></table><p>'+(sg.nAmp+sg.nDamp)+' stock-days. The setup has told apart big days from small ones. It has not predicted direction.</p>'+
  '<h3 style="margin-top:18px">Level odds: said against happened</h3><table><tbody><tr><td class="s">Said</td>'+R.odds.filter(x=>x[2]>=50).map(x=>'<td class="n">'+x[0]+'%</td>').join('')+'</tr><tr><td class="s">Happened</td>'+R.odds.filter(x=>x[2]>=50).map(x=>'<td class="n">'+x[1]+'%</td>').join('')+'</tr></tbody></table></div>'+
  '<div><h3>'+(K?'Today against the '+K.from+' ranges':'Last close')+'</h3>'+(K?'<table><thead><tr><th>Stock</th><th class="n">Move</th><th class="n">Likely</th><th class="n">Result</th></tr></thead><tbody>'+K.rows.map(r=>'<tr><td><b>'+r.t+'</b></td><td class="n">'+pc(r.move)+'</td><td class="n s">±'+r.w70.toFixed(1)+'%</td><td class="n '+(r.res==='outside'?'a':r.res==='likely'?'d':'')+'">'+word[r.res]+'</td></tr>').join('')+'</tbody></table>':'<p>No snapshot for the session before this one.</p>')+'</div>';
 
-$('foot').innerHTML='<p><b>How it works.</b> The board is dealers\' net position into the monthly opex, in dollars per 1% move. The vol effect adds how much extra they trade when implied vol moves with the stock, using each stock\'s own recent link between the two. Ranges blend implied vol with how much the stock has been moving.</p>'+
- '<p><b>What the levels are.</b> Reference points where positioning is heavy. In testing, these strikes held no better than ordinary strikes at the same distance, so the chances come from distance and implied vol alone.</p>'+
+$('foot').innerHTML='<p><b>How it works.</b> The board is dealers\' net position into the monthly opex, in dollars per 1% move. The vol effect adds how much extra they trade when implied vol moves with the stock, using each stock\'s own recent link between the two. Ranges out to 5 sessions blend implied vol with how much the stock has been moving; beyond 10 sessions they use implied vol alone, which tested best.</p>'+
+ '<p><b>What the levels are.</b> Reference points where positioning is heavy. In testing, heavy strikes held about as often as ordinary strikes at the same distance, so the chances come from distance and implied vol alone. Two differences on the monthly board, over a 5-session window: resistance held a little better (84% against 79%, which could be chance), and weak spots, amplifying strikes above the price, held far less often (38% against 57%). Drop-risk strikes, amplifying ones below the price, held about as often as ordinary strikes.</p>'+
  '<p><b>Limits.</b> '+P.history+' closes from one volatile period, in seven stocks that move together. Closing prices only, so highs and lows during the day are not seen. Positions are the prior session\'s open interest, and which side dealers are on is TradeEcho\'s estimate.</p>'+
  '<p>Source: TradeEcho Dealer Edge, captured '+P.capturedAt.slice(0,16).replace('T',' ')+' UTC. Positioning data, not investment advice.</p>';
 }
