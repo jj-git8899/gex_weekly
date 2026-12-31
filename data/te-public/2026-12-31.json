@@ -1,0 +1,360 @@
+{
+ "date": "2026-12-31",
+ "next_session": "2027-01-04",
+ "source": "cloud",
+ "top10": [
+  {
+   "rank": 1,
+   "tk": "AVGO",
+   "dir": "Bullish",
+   "strength": "moderate",
+   "setup": "momentum bull"
+  },
+  {
+   "rank": 2,
+   "tk": "WULF",
+   "dir": "Bearish",
+   "strength": "moderate",
+   "setup": "aligned bear"
+  },
+  {
+   "rank": 3,
+   "tk": "SNDK",
+   "dir": "Bearish",
+   "strength": "mild",
+   "setup": "aligned bear"
+  },
+  {
+   "rank": 4,
+   "tk": "IBIT",
+   "dir": "Bullish",
+   "strength": "mild",
+   "setup": "aligned bull"
+  },
+  {
+   "rank": 5,
+   "tk": "MRVL",
+   "dir": "Bearish",
+   "strength": "moderate",
+   "setup": "aligned bear"
+  },
+  {
+   "rank": 6,
+   "tk": "IREN",
+   "dir": "Bullish",
+   "strength": "mild",
+   "setup": "momentum bull"
+  },
+  {
+   "rank": 7,
+   "tk": "GLD",
+   "dir": "Mixed",
+   "strength": "mild",
+   "setup": "range"
+  },
+  {
+   "rank": 8,
+   "tk": "NVDA",
+   "dir": "Mixed",
+   "strength": "mild",
+   "setup": "range"
+  },
+  {
+   "rank": 9,
+   "tk": "LITE",
+   "dir": "Mixed",
+   "strength": "mild",
+   "setup": "range"
+  },
+  {
+   "rank": 10,
+   "tk": "SLV",
+   "dir": "Mixed",
+   "strength": "mild",
+   "setup": "range"
+  }
+ ],
+ "levels": [
+  {
+   "tk": "AVGO",
+   "support": null,
+   "pivot": 389.58,
+   "resistance": 392,
+   "side": "below pivot"
+  },
+  {
+   "tk": "WULF",
+   "support": 6,
+   "pivot": 9.67,
+   "resistance": 10.5,
+   "side": "below pivot"
+  },
+  {
+   "tk": "SNDK",
+   "support": null,
+   "pivot": 85.66,
+   "resistance": 86,
+   "side": "below pivot"
+  },
+  {
+   "tk": "IBIT",
+   "support": 28,
+   "pivot": 27.61,
+   "resistance": 28,
+   "side": "above pivot"
+  },
+  {
+   "tk": "MRVL",
+   "support": null,
+   "pivot": 161.66,
+   "resistance": 160,
+   "side": "below pivot"
+  },
+  {
+   "tk": "IREN",
+   "support": null,
+   "pivot": 13.64,
+   "resistance": 14,
+   "side": "below pivot"
+  },
+  {
+   "tk": "GLD",
+   "support": 325,
+   "pivot": 326.18,
+   "resistance": 328,
+   "side": "above pivot"
+  },
+  {
+   "tk": "NVDA",
+   "support": 120,
+   "pivot": 136.34,
+   "resistance": 137,
+   "side": "below pivot"
+  },
+  {
+   "tk": "LITE",
+   "support": 585,
+   "pivot": 607.15,
+   "resistance": 608,
+   "side": "below pivot"
+  },
+  {
+   "tk": "SLV",
+   "support": 38,
+   "pivot": 37.59,
+   "resistance": 38,
+   "side": "above pivot"
+  },
+  {
+   "tk": "SPY",
+   "support": null,
+   "pivot": 731.34,
+   "resistance": 732,
+   "side": "below pivot"
+  },
+  {
+   "tk": "QQQ",
+   "support": null,
+   "pivot": 671.35,
+   "resistance": 668,
+   "side": "below pivot"
+  }
+ ],
+ "changes": [
+  {
+   "tk": "IBIT",
+   "type": "Pivot crossed up"
+  },
+  {
+   "tk": "SLV",
+   "type": "Pivot crossed up"
+  },
+  {
+   "tk": "INTC",
+   "type": "Pivot crossed up"
+  },
+  {
+   "tk": "LITE",
+   "type": "Pivot crossed up"
+  },
+  {
+   "tk": "XOM",
+   "type": "Call wall cleared"
+  },
+  {
+   "tk": "AMD",
+   "type": "Put wall lost"
+  },
+  {
+   "tk": "AMZN",
+   "type": "Put wall lost"
+  },
+  {
+   "tk": "ASTS",
+   "type": "Put wall lost"
+  },
+  {
+   "tk": "CRWD",
+   "type": "Put wall lost"
+  },
+  {
+   "tk": "INTC",
+   "type": "Put wall lost"
+  },
+  {
+   "tk": "IREN",
+   "type": "Put wall lost"
+  },
+  {
+   "tk": "LITE",
+   "type": "Put wall lost"
+  },
+  {
+   "tk": "MU",
+   "type": "Put wall lost"
+  },
+  {
+   "tk": "QQQ",
+   "type": "Put wall lost"
+  },
+  {
+   "tk": "SNDK",
+   "type": "Put wall lost"
+  }
+ ],
+ "trends": [
+  {
+   "tk": "RKLB",
+   "state": "Down",
+   "conf": 3
+  },
+  {
+   "tk": "WULF",
+   "state": "Down",
+   "conf": 3
+  },
+  {
+   "tk": "AAOI",
+   "state": "Down",
+   "conf": 2
+  },
+  {
+   "tk": "ASTS",
+   "state": "Down",
+   "conf": 2
+  },
+  {
+   "tk": "CIFR",
+   "state": "Down",
+   "conf": 2
+  },
+  {
+   "tk": "COHR",
+   "state": "Down",
+   "conf": 2
+  },
+  {
+   "tk": "ETHA",
+   "state": "Up",
+   "conf": 2
+  },
+  {
+   "tk": "GOOGL",
+   "state": "Down",
+   "conf": 2
+  },
+  {
+   "tk": "HUT",
+   "state": "Down",
+   "conf": 2
+  },
+  {
+   "tk": "MU",
+   "state": "Down",
+   "conf": 2
+  },
+  {
+   "tk": "NBIS",
+   "state": "Down",
+   "conf": 2
+  },
+  {
+   "tk": "NET",
+   "state": "Up",
+   "conf": 2
+  },
+  {
+   "tk": "QQQ",
+   "state": "Down",
+   "conf": 2
+  },
+  {
+   "tk": "SPX",
+   "state": "Down",
+   "conf": 2
+  },
+  {
+   "tk": "XLU",
+   "state": "Down",
+   "conf": 2
+  },
+  {
+   "tk": "XOM",
+   "state": "Up",
+   "conf": 2
+  }
+ ],
+ "movers": [
+  {
+   "tk": "HYG",
+   "day_pct": -0.7,
+   "z": -3.0,
+   "tag": "against flow"
+  },
+  {
+   "tk": "SLV",
+   "day_pct": 4.5,
+   "z": 1.6,
+   "tag": "flow led"
+  },
+  {
+   "tk": "HIMS",
+   "day_pct": -4.1,
+   "z": -1.4,
+   "tag": "against flow"
+  },
+  {
+   "tk": "GLD",
+   "day_pct": 1.5,
+   "z": 1.0,
+   "tag": ""
+  },
+  {
+   "tk": "XLF",
+   "day_pct": -1.0,
+   "z": -1.0,
+   "tag": "flow chased"
+  },
+  {
+   "tk": "XLU",
+   "day_pct": -0.9,
+   "z": -0.9,
+   "tag": ""
+  },
+  {
+   "tk": "EOSE",
+   "day_pct": -7.8,
+   "z": -0.9,
+   "tag": "flow led"
+  },
+  {
+   "tk": "SPY",
+   "day_pct": -0.9,
+   "z": -0.8,
+   "tag": ""
+  }
+ ],
+ "radar": [],
+ "scorecard": "1-day direction right 504 of 1033 (49%)",
+ "generated": "2026-12-31T23:45Z"
+}
