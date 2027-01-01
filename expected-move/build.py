@@ -20,8 +20,9 @@ import statistics as st
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DATA = os.path.join(ROOT, "data", "dealer-edge")
-OUT = os.path.join(ROOT, "expected-move.html")
+# EM_DATA / EM_OUT: build from captures kept outside this public repo (private_captures.py)
+DATA = os.environ.get("EM_DATA") or os.path.join(ROOT, "data", "dealer-edge")
+OUT = os.environ.get("EM_OUT") or os.path.join(ROOT, "expected-move.html")
 
 # ---------------------------------------------------------------- data access
 
@@ -172,33 +173,53 @@ def lean_copy(d):
     return dict(d, days=days)
 
 
-def headline(tick, lv, spot, cont, buydip_null, ser, vexflip):
-    pins = [r["pin"] for _, r in ser][-4:]
-    ceils = [r["callwall"] for _, r in ser][-4:]
-    gap_floor = spot - lv["putwall"]
+def headline(live, n_done, day1, dp):
+    """First-day call plus the expected closing range of the last session left.
+
+    Returns (text, css class). Coloured only when the first day has a call, so a
+    headline never reads as a buy or sell signal the page does not make.
+    """
+    first, last = live[0], live[-1]
+    rng = "%.0f&#8211;%.0f" % (last["lo"], last["hi"])
+    call = first["dir"] if first["dir"] in ("up", "down") else None
+    lead = "%s leans %s." % (day1, call) if call else "No call for %s." % day1
+    if len(live) == 1:
+        tail = "Range %s." % rng
+    elif n_done:
+        tail = "Range by %s %s." % (FULLDAYS[last["d"]], rng)
+    else:
+        tail = "Week range %s." % rng
+    return lead + " " + tail, {"up": "up", "down": "dn"}.get(call, "")
+
+
+def subline(lv, wk, spot, cont, nobid, ser, day1, dp):
+    """The one thing about the levels worth knowing, most important first."""
+    f = lambda v: fmt(v, 0 if abs(v - round(v)) < 0.005 else dp)
+    fl, cl = lv["putwall"], lv["callwall"]
+    pins = [r["pin"] for _, r in ser][-3:]
+    ceils = [r["callwall"] for _, r in ser][-3:]
+    if wk:
+        up = wk["ceilK"] >= wk["floorK"]
+        lvl = wk["ceil"] if up else wk["floor"]
+        gap = abs(lvl / spot - 1) * 100
+        return "Biggest level this week is %s, %.1f%% %s price." % (f(lvl), gap, "above" if up else "below")
+    if spot < fl:
+        return "Price is already below %s's floor at %s." % (day1, f(fl))
+    if spot > cl:
+        return "Price is already above %s's ceiling at %s." % (day1, f(cl))
     if cont < 1.0:
-        return "The pin is too thin to hold."
-    if spot < lv["putwall"]:
-        return "The floor broke."
-    if spot > lv["callwall"]:
-        return "Above the ceiling — no cap left."
-    if abs(lv["putwall"] - lv["brk"]) < 1e-9 and gap_floor <= 0.10 * (lv["callwall"] - lv["putwall"]):
-        return "The floor and the trapdoor are the same line."
-    if buydip_null:
-        return "No bid underneath."
-    if len(ceils) >= 3 and ceils[-1] < ceils[-2] < ceils[-3]:
-        return "The ceiling keeps stepping down."
-    if len(pins) >= 3 and pins[-1] > pins[-2] > pins[-3]:
-        return "The corridor is lifting."
-    gexstr = ser[-1][1]["gexstr"]
-    # Spot resting on the put wall with no strength behind it is not a pin regime.
-    if gexstr <= 2 and abs(spot - lv["putwall"]) <= 0.003 * spot:
-        return "Standing on the floor."
-    # The benign default only applies when the book actually has strength and
-    # spot is above the bias boundary; otherwise say what is true instead.
-    if gexstr <= 2 or spot < lv["flip"]:
-        return "Under the pivot, nothing holding it."
-    return "The pin's still in charge."
+        return "%s's %s&#8211;%s levels are too thin to rely on." % (day1, f(fl), f(cl))
+    if nobid:
+        return "No support level below price, so the %s floor is weak." % f(fl)
+    if abs(fl - lv["brk"]) < 1e-9:
+        return "%s's floor and breakdown level are both %s." % (day1, f(fl))
+    if len(ceils) == 3 and ceils[2] < ceils[1] < ceils[0]:
+        return "The ceiling has stepped down two captures in a row, to %s." % f(cl)
+    if len(pins) == 3 and pins[2] > pins[1] > pins[0]:
+        return "The pin has moved up two captures in a row, to %s." % f(lv["pin"])
+    if ser[-1][1]["gexstr"] <= 2:
+        return "Positioning is weak, so %s's %s&#8211;%s levels may not hold." % (day1, f(fl), f(cl))
+    return "%s's floor is %s and its ceiling is %s." % (day1, f(fl), f(cl))
 
 
 def pin_pull(row):
@@ -474,7 +495,7 @@ body{background:var(--bg);color:var(--ink);font-family:var(--mono);margin:0}
 .stamp b{color:var(--dn);font-weight:700}
 section{display:flex;flex-direction:column;gap:10px}
 h2{font-size:26px;font-weight:700;letter-spacing:-.6px;margin:0;text-wrap:balance;line-height:1.2}
-h2.dn{color:var(--dn)} h2.up{color:var(--up)} h3.lean{font-size:17px;font-weight:700;margin:26px 0 0;color:#c8c8d0;letter-spacing:.2px} .lhl{font-size:18px;font-weight:700;margin:0;letter-spacing:-.3px} .lhl.dn{color:var(--dn)} .lhl.up{color:var(--up)}
+h2.dn{color:var(--dn)} h2.up{color:var(--up)} h3.lean{font-size:17px;font-weight:700;margin:26px 0 0;color:#c8c8d0;letter-spacing:.2px} .lhl{font-size:18px;font-weight:700;margin:0;letter-spacing:-.3px} .hsub{font-size:13px;line-height:1.5;margin:0;color:#c8c8d0} .lhl.dn{color:var(--dn)} .lhl.up{color:var(--up)}
 .ssub{font-size:12px;color:var(--dim);margin:0}
 .rail{font-size:11px;color:var(--ink);margin:2px 0 4px;line-height:2.1}
 .rail em{font-style:normal;color:var(--dim);letter-spacing:.6px}
@@ -489,6 +510,7 @@ footer b{color:#9a9aa4;font-weight:500}
 @media (max-width:520px){h2{font-size:20px} .wrap{gap:32px}}"""
 
 DAYNAMES = ["MON", "TUE", "WED", "THU", "FRI"]
+FULLDAYS = dict(zip(DAYNAMES, ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"]))
 
 
 def rail(items):
@@ -535,14 +557,15 @@ def one(tag, ser, lv, spot, dp, dampf, sig, vw, vexflip, nobid, wk_start, cap_da
              callwall=round(lv["callwall"], dp), putwall=round(lv["putwall"], dp),
              brk=round(lv["brk"], dp), ceilLabel="CALL WALL / PIN",
              floorLabel="PUT WALL / FLOOR", days=actuals + days,
-             headline=headline(tag, lv, spot if centre is None else centre, cont or 99, nobid, ser, vexflip),
              lean=lean_directions(ser, gexstr, lv["pin"], spot if centre is None else centre),
              gexstr=gexstr,
              pinFalling=len(ser) >= 2 and [r["pin"] for _, r in ser][-4:][-1] < [r["pin"] for _, r in ser][-4:][0])
     scores = [r["score"] for _, r in ser][-5:]
     tight = lambda a, b: "bad" if abs(a - b) <= 0.0015 * spot else ""
-    if d["headline"].startswith("The pin is too thin"):
-        d["headline"] = "%s's pin is too thin to hold." % wk_start.strftime("%A")
+    day1 = wk_start.strftime("%A")
+    d["headline"], d["cls"] = headline([x for x in days if not x.get("holiday")],
+                                      any(a.get("actual") or a.get("nodata") for a in actuals), day1, dp)
+    d["sub"] = subline(lv, wk, spot, cont or 99, nobid, ser, day1, dp)
     r = rail(([("WEEK CEILING", fmt(wk["ceil"], dp), ""), ("WEEK FLOOR", fmt(wk["floor"], dp), "")]
               if wk else []) +
              [("DAY 1 CEILING", fmt(lv["callwall"], dp), ""),
@@ -662,8 +685,11 @@ def main():
     dQ, rQ, nQ, mQ = one("QQQ", qqq, lvQ, Q["spot"], 2, damping(Q), sigma(qqq), vQ, fQ,
                          Q["buydip"] is None, wk_start, cap_date, ah_gap=gapS)
 
-    mid = wk_start.weekday() > 0
     monday = wk_start - dt.timedelta(days=wk_start.weekday())
+    shut = [DAYNAMES[i] for i in range(wk_start.weekday())
+            if (monday + dt.timedelta(days=i)).isoformat() in HOLIDAYS]
+    mid = wk_start.weekday() > len(shut)          # a holiday Monday is not a mid-week rebuild
+    mS["holidays"] = shut + [x for x in mS["holidays"] if x not in shut]
     friday = monday + dt.timedelta(days=4)
     wk_end = max(wk_end, friday)
     stamp = ("WEEKLY EXPECTED MOVE &#183; %s&#8211;%s %s<br>DEALER EDGE %s &#183; EXPIRY %s%s<br>%s"
@@ -680,15 +706,17 @@ def main():
 
     secs = []
     for d, r, note in ((dS, rS, nS), (dY, rY, nY), (dQ, rQ, nQ)):
-        cls = "dn" if d["headline"] not in ("The corridor is lifting.", "The pin's still in charge.") else "up"
+        cls = d["cls"]
         lean = ""
         if d["ticker"] in ("SPX", "SPY", "QQQ"):
-            lean = ('<h3 class="lean">%s &#183; (v2)</h3><p class="lhl %s">%s</p><div class="plot">%s</div>'
-                    % (d["ticker"], cls, d["headline"], svg(lean_copy(d))))
-        secs.append('<section><h2 class="%s">%s</h2>'
+            lean = ('<h3 class="lean">%s &#183; (v2)</h3><p class="lhl">%s</p><div class="plot">%s</div>'
+                    # with a call, show only the range: the old colours may point the other way
+                    % (d["ticker"], d["headline"].split(". ", 1)[1] if cls else d["headline"],
+                       svg(lean_copy(d))))
+        secs.append('<section><h2 class="%s">%s</h2><p class="hsub">%s</p>'
                     '<p class="ssub">%s &#183; %s</p>%s'
                     '<div class="plot">%s</div><p class="note">%s</p>%s</section>'
-                    % (cls, d["headline"], d["ticker"], ("%s at the %s close" if d["ticker"] == "SPX" else
+                    % (cls, d["headline"], d["sub"], d["ticker"], ("%s at the %s close" if d["ticker"] == "SPX" else
                         "%s, latest quote after the %s close") % (fmt(d["spot"], d["dp"]), cap_date.strftime("%A")),
                        r, svg(d), note, lean))
 
